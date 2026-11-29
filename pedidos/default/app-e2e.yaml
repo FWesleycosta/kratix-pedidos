@@ -1,0 +1,13 @@
+# Pedido de PostgreSQL ao Kratix, gerado pelo template postgresql-kratix do
+# Backstage. Promise: github.com/syntasso/promise-postgresql.
+# Apagar este arquivo apaga o banco no cluster (o Argo CD faz prune).
+apiVersion: marketplace.kratix.io/v1alpha2
+kind: postgresql
+metadata:
+  name: 'app-e2e'
+  namespace: default
+spec:
+  env: 'dev'
+  teamId: 'lab'
+  dbName: 'app_e2e'
+  backupEnabled: false
