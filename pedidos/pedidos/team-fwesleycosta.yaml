@@ -1,0 +1,21 @@
+# Pedido de namespace do time ao Kratix, gerado pelo template namespace-kratix
+# do Backstage. Promise: team-namespace (homelab-gitops,
+# kratix/promises/team-namespace/promise.yaml).
+# Apagar este arquivo apaga o namespace no cluster (o Argo CD faz prune).
+apiVersion: platform.lab.local/v1alpha1
+kind: TeamNamespace
+metadata:
+  name: 'fwesleycosta'
+  namespace: pedidos
+  # Rastreabilidade, como no pedido de PostgreSQL
+  # (ex.: kubectl get teamnamespaces -n pedidos -l lab.local/time=vendas).
+  labels:
+    app.kubernetes.io/managed-by: backstage
+    lab.local/time: 'fwesleycosta'
+  annotations:
+    backstage.io/source-template: template:default/namespace-kratix
+    lab.local/solicitante: 'user:default/fwesleycosta'
+spec:
+  team: 'fwesleycosta'
+  cpu: '1'
+  memory: '1Gi'
