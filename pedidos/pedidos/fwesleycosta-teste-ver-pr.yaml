@@ -1,0 +1,21 @@
+# Pedido de PostgreSQL ao Kratix, gerado pelo template postgresql-kratix do
+# Backstage. Promise: github.com/syntasso/promise-postgresql.
+# Apagar este arquivo apaga o banco no cluster (o Argo CD faz prune).
+apiVersion: marketplace.kratix.io/v1alpha2
+kind: postgresql
+metadata:
+  name: 'fwesleycosta-teste-ver-pr'
+  namespace: pedidos
+  # Rastreabilidade: de onde veio o pedido e de quem é, legível pelo kubectl
+  # (ex.: kubectl get postgresqls.marketplace.kratix.io -n pedidos -l lab.local/time=vendas).
+  labels:
+    app.kubernetes.io/managed-by: backstage
+    lab.local/time: 'fwesleycosta'
+  annotations:
+    backstage.io/source-template: template:default/postgresql-kratix
+    lab.local/solicitante: 'user:default/fwesleycosta'
+spec:
+  env: 'dev'
+  teamId: 'fwesleycosta'
+  dbName: 'teste_ver_pr'
+  backupEnabled: false
