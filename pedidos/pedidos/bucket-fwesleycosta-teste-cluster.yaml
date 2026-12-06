@@ -1,0 +1,22 @@
+# Pedido de bucket S3 ao Crossplane, gerado pelo template bucket-s3 do
+# Backstage. API: storage.lab.local/AppBucket (homelab-gitops,
+# crossplane/config/appbucket-xrd.yaml). Bucket na AWS:
+# homelab-app-fwesleycosta-teste-cluster-223189013588.
+# Apagar este arquivo apaga o bucket (o Argo CD faz prune), se estiver vazio.
+apiVersion: storage.lab.local/v1alpha1
+kind: AppBucket
+metadata:
+  name: 'fwesleycosta-teste-cluster'
+  namespace: pedidos
+  labels:
+    app.kubernetes.io/managed-by: backstage
+    lab.local/time: 'fwesleycosta'
+  annotations:
+    backstage.io/source-template: template:default/bucket-s3
+    lab.local/solicitante: 'user:default/fwesleycosta'
+spec:
+  time: 'fwesleycosta'
+  ambiente: 'dev'
+  versionamento: true
+  expiracaoDias: 0
+  arquivarDias: 0
