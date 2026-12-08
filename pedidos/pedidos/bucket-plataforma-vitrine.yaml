@@ -1,0 +1,27 @@
+# Pedido de bucket S3 ao Crossplane, gerado pelo template criar-bucket do
+# Backstage. API: storage.lab.local/AppBucket (homelab-gitops,
+# crossplane/config/appbucket-xrd.yaml). Bucket na AWS:
+# homelab-app-plataforma-vitrine-223189013588.
+# Apagar este arquivo apaga o bucket (o Argo CD faz prune), se estiver vazio.
+# Para apagar o bucket, apague também o cadastro (catalogo/bucket-plataforma-vitrine/).
+apiVersion: storage.lab.local/v1alpha1
+kind: AppBucket
+metadata:
+  name: 'plataforma-vitrine'
+  namespace: pedidos
+  labels:
+    app.kubernetes.io/managed-by: backstage
+    lab.local/time: 'plataforma'
+  annotations:
+    backstage.io/source-template: template:default/criar-bucket
+    lab.local/solicitante: 'user:default/fwesleycosta'
+    # Título e sistema do bucket no catálogo, os mesmos do cadastro. O
+    # formulário não aceita apóstrofo no título, que fecharia as aspas simples.
+    lab.local/titulo: 'Vitrine do portal'
+    lab.local/sistema: 'portal'
+spec:
+  time: 'plataforma'
+  ambiente: 'dev'
+  versionamento: true
+  expiracaoDias: 30
+  arquivarDias: 0
