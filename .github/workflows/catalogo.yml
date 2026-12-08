@@ -1,0 +1,11 @@
+name: Catálogo
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  catalogo:
+    uses: FWesleycosta/Reusable-Actions/.github/workflows/validar-catalogo.yml@main
+    secrets:
+      CATALOGO_TOKEN: ${{ secrets.CATALOGO_TOKEN }}
