@@ -19,6 +19,10 @@ metadata:
     # formulário não aceita apóstrofo no título, que fecharia as aspas simples.
     lab.local/titulo: 'Vitrine do portal'
     lab.local/sistema: 'portal'
+    # Proteção da migração para o Kratix: quando este arquivo sair, o Argo
+    # CD não apaga o AppBucket, que passa a vir do pedido Bucket da Promise
+    # (Application kratix-lab-resources) sem recriar o bucket na AWS.
+    argocd.argoproj.io/sync-options: Prune=false
 spec:
   time: 'plataforma'
   ambiente: 'dev'
