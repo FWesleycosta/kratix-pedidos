@@ -16,6 +16,9 @@ metadata:
   annotations:
     backstage.io/source-template: template:default/criar-bucket
     lab.local/solicitante: 'user:default/fwesleycosta'
+    # O bucket existe desde antes deste pedido (migrado para o Kratix em
+    # 2026-12-10); a Promise usa esta data no criado-em do catálogo.
+    lab.local/criado-em: '2026-12-08T14:28:53Z'
 spec:
   time: 'plataforma'
   ambiente: 'dev'
