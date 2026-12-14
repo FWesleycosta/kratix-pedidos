@@ -23,7 +23,7 @@ spec:
   repositorio: 'https://github.com/FWesleycosta/teste-e2e'
   imagem: 'ghcr.io/fwesleycosta/teste-e2e'
   # A imagem do commit que criou o repositório, publicada pela esteira Entrega.
-  versao: 'sha-3d2cdb1'
+  versao: 'sha-8867c30'
   # Memória de cada réplica: pequeno (32/128 Mi), medio (96/256 Mi) ou grande (256/512 Mi).
   tamanho: 'pequeno'
   replicas:
