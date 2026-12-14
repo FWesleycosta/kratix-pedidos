@@ -29,7 +29,3 @@ spec:
   replicas:
     minimo: 2
     maximo: 4
-  usa:
-    - tipo: bucket
-      nome: plataforma-vitrine
-      acesso: le-e-grava
