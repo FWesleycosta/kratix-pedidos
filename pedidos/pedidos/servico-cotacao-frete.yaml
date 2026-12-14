@@ -38,3 +38,6 @@ spec:
       nome: "vendas-teste-uso"
       acesso: leitura-e-escrita
       como: "arquivos"
+    - tipo: banco
+      nome: "cotacao-frete-teste-aba"
+      acesso: leitura-e-escrita
