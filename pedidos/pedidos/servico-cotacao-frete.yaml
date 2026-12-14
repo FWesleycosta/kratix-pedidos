@@ -34,3 +34,7 @@ spec:
     - tipo: bucket
       nome: "vendas-teste-aba"
       acesso: somente-leitura
+    - tipo: bucket
+      nome: "vendas-teste-uso"
+      acesso: leitura-e-escrita
+      como: "arquivos"
