@@ -24,7 +24,7 @@ spec:
   sistema: 'desenvolvimento'
   repositorio: 'https://github.com/FWesleycosta/cotacao-frete'
   imagem: 'ghcr.io/fwesleycosta/cotacao-frete'
-  versao: 'sha-fabdd94'
+  versao: 'sha-1bee433'
   # Memória de cada réplica: pequeno (32/128 Mi), medio (96/256 Mi) ou grande (256/512 Mi).
   tamanho: 'pequeno'
   replicas:
