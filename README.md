@@ -1,31 +1,63 @@
 # kratix-pedidos
 
-Pedidos (Resource Requests do Kratix) do ensaio pessoal Backstage + Kratix.
-O Argo CD aplica o que está em `pedidos/` no cluster `kind-plataforma`, e o Kratix
-processa cada pedido com o Promise correspondente.
+Os pedidos que os times fazem à plataforma do homelab: serviços, bancos,
+buckets e namespaces. Cada pedido é um arquivo YAML em `pedidos/pedidos/`, e o
+arquivo é a fonte do que existe no cluster. Criar o arquivo cria o recurso,
+mudar o arquivo muda o recurso e apagar o arquivo apaga o recurso.
+
+> [!WARNING]
+> Este repositório é público. Não ponha senha, token ou dado sensível num
+> pedido.
+
+## O que se pede aqui
+
+| Arquivo | Tipo do pedido (`kind`) | O que a plataforma cria |
+|---|---|---|
+| `servico-<nome>.yaml` | `Servico` | uma API no ar em `https://<nome>.apps.lab.local` |
+| `<serviço>-<banco>.yaml` | `postgresql` | um banco PostgreSQL no cluster, para esse serviço |
+| `bucket-<time>-<nome>.yaml` | `Bucket` | um bucket na AWS |
+| `team-<time>.yaml` | `TeamNamespace` | um namespace para o time, com limite de recursos |
+
+O caminho normal é pedir pelo portal (Backstage), na tela Criar: ele monta o
+arquivo e abre o PR. Dá para escrever o arquivo à mão, e as regras são as
+mesmas.
 
 ## Como um pedido anda
 
-1. O pedido entra como um arquivo YAML em `pedidos/<namespace>/<nome>.yaml`.
-   A partir do passo 6 do ensaio, quem grava é o Scaffolder do Backstage. Até lá, a gravação é manual, para teste.
-2. O Argo CD (Application `kratix-pedidos`, AppProject `kratix-pedidos`) aplica o arquivo no cluster.
-3. O Kratix roda o Pipeline do Promise e grava o resultado no
-   [kratix-state-store](https://github.com/FWesleycosta/kratix-state-store), que o Argo CD também aplica.
+1. O portal (ou uma pessoa) abre um PR para a `main` com o arquivo do pedido.
+2. O check **Catálogo no padrão**, que confere nomes e donos, precisa passar.
+   A `main` só muda por PR, e não há aprovação obrigatória: quem abriu pode
+   fazer o merge, pelo GitHub ou pelo portal.
+3. Depois do merge, o Argo CD (a ferramenta que aplica no cluster o que está
+   no Git) aplica o arquivo no namespace `pedidos`.
+4. O Kratix (o orquestrador da plataforma) recebe o pedido, gera os arquivos
+   que o atendem e os grava no repositório `homelab-kratix-state`, de onde o
+   Argo CD os aplica.
+5. O estado aparece no próprio pedido e na tela Meus pedidos do portal.
+
+Os detalhes de cada passo estão no
+[README do Kratix](https://github.com/FWesleycosta/homelab-gitops/blob/develop/kratix/README.md),
+no homelab-gitops.
 
 ## Regras
 
-- O commit vai direto na `main`, sem PR e sem aprovação: quem valida o pedido é o schema do Promise.
-- Só entram recursos com namespace, e só no namespace `default` (limite do AppProject).
-  Recurso de cluster é recusado pelo Argo CD.
-- Repositório público: nada de Secret, senha, token ou dado sensível nos pedidos.
-- Apagar o arquivo apaga o pedido no cluster (sync com `prune`), e o Kratix remove o que tinha gerado.
-- Só o que está em `pedidos/` vai para o cluster. Este README e outros arquivos na raiz ficam de fora.
+- Todo pedido usa `namespace: pedidos`. O Argo CD recusa outro namespace e
+  qualquer tipo fora da tabela acima.
+- Os campos e os limites de cada pedido estão no contrato da Promise (a
+  definição do serviço oferecido), em
+  [`kratix/promises/`](https://github.com/FWesleycosta/homelab-gitops/tree/develop/kratix/promises)
+  do homelab-gitops. Cada pasta tem um pedido completo em
+  `examples/request.yaml`. O cluster recusa um pedido fora do contrato.
+- Só o que está em `pedidos/` vai para o cluster. Este README fica de fora.
 
-## Proteção
+## Antes de apagar um pedido
 
-Ruleset na `main`: bloqueia force push e exclusão da branch.
-
-## Onde está o resto
-
-O bootstrap do cluster, do Argo CD e do Kratix está em
-[kratix-plataforma](https://github.com/FWesleycosta/kratix-plataforma).
+- **Serviço:** o namespace dele sai junto, com tudo o que está dentro,
+  inclusive o banco. Prefira **Desligar serviço** no portal, que também
+  arquiva o repositório do código. Se o serviço usa banco ou bucket, siga a
+  ordem de
+  [Desligar um serviço](https://github.com/FWesleycosta/homelab-gitops/blob/develop/kratix/README.md#desligar-um-serviço).
+- **Banco:** os dados são apagados. Se um serviço usa o banco, tire-o antes da
+  lista `usa` do pedido do serviço.
+- **Bucket:** a AWS só apaga o bucket vazio. Com arquivos dentro, a exclusão
+  fica presa até alguém esvaziar o bucket.
