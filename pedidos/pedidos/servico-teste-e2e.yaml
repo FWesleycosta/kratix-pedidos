@@ -33,3 +33,6 @@ spec:
     - tipo: banco
       nome: "teste-e2e-pedidos"
       acesso: le-e-grava
+    - tipo: bucket
+      nome: plataforma-vitrine
+      acesso: le-e-grava
