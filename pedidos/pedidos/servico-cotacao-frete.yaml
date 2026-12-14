@@ -30,14 +30,3 @@ spec:
   replicas:
     minimo: 2
     maximo: 4
-  usa:
-    - tipo: bucket
-      nome: "vendas-teste-aba"
-      acesso: somente-leitura
-    - tipo: bucket
-      nome: "vendas-teste-uso"
-      acesso: leitura-e-escrita
-      como: "arquivos"
-    - tipo: banco
-      nome: "cotacao-frete-teste-aba"
-      acesso: leitura-e-escrita
