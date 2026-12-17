@@ -1,0 +1,73 @@
+name: Uso dos recursos
+
+# Recusa o PR em que um serviço usa (lista `usa`) um banco ou bucket sem
+# pedido, ou de outro time sem compartilhamento, e o que muda o
+# `compartilhadoCom` de um bucket sem autor ou aprovador do time dono.
+# Roda de novo a cada aprovação, que pode liberar o compartilhamento.
+on:
+  pull_request:
+    branches: [main]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  uso:
+    name: Recursos em uso têm pedido
+    if: github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: pip install --quiet pyyaml==6.0.2
+
+      - name: Testar as regras
+        run: python -m unittest discover -s .github/scripts -q
+
+      - name: Pedidos na base do PR
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/base"
+          git archive "$BASE" pedidos/pedidos | tar -x -C "$RUNNER_TEMP/base"
+
+      - name: Times do catálogo
+        env:
+          TOKEN: ${{ secrets.CATALOGO_TOKEN }}
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/entidades.yaml" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github.raw" \
+            https://api.github.com/repos/FWesleycosta/backstage/contents/catalog/entities.yaml
+
+      - name: Quem aprovou
+        id: aprovadores
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # A última palavra de cada pessoa: aprovação depois retirada não vale.
+          lista=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --paginate \
+            --jq '[.[] | select(.state != "COMMENTED")] | group_by(.user.login)
+                  | map(last | select(.state == "APPROVED") | .user.login) | join(",")')
+          echo "lista=$lista" >> "$GITHUB_OUTPUT"
+
+      - name: Conferir
+        env:
+          AUTOR: ${{ github.event.pull_request.user.login }}
+          APROVADORES: ${{ steps.aprovadores.outputs.lista }}
+        run: |
+          python .github/scripts/conferir_uso.py pedidos/pedidos \
+            --base "$RUNNER_TEMP/base/pedidos/pedidos" \
+            --entidades "$RUNNER_TEMP/entidades.yaml" \
+            --autor "$AUTOR" --aprovadores "$APROVADORES"
