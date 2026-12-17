@@ -44,11 +44,14 @@ jobs:
       - name: Times do catálogo
         env:
           TOKEN: ${{ secrets.CATALOGO_TOKEN }}
+        # Lê da develop, a mesma branch que o portal no cluster lê
+        # (homelab-gitops, backstage/app-config.lab.yaml): quem entra num
+        # time vale para o portal e para este check ao mesmo tempo.
         run: |
           curl -fsSL -o "$RUNNER_TEMP/entidades.yaml" \
             -H "Authorization: Bearer $TOKEN" \
             -H "Accept: application/vnd.github.raw" \
-            https://api.github.com/repos/FWesleycosta/backstage/contents/catalog/entities.yaml
+            "https://api.github.com/repos/FWesleycosta/backstage/contents/catalog/entities.yaml?ref=develop"
 
       - name: Quem aprovou
         id: aprovadores
