@@ -8,6 +8,9 @@
    ele mora no namespace do serviço.
 3. Mudou o `compartilhadoCom` de um bucket (ou nasceu um bucket com ele): o
    autor do PR, ou quem o aprovou, precisa ser do time dono no catálogo.
+4. O PR não apaga um serviço que tem banco: o banco mora no namespace do
+   serviço, que sai junto. Vale mesmo se o PR apaga também o pedido do
+   banco: ele sai antes, num PR só dele.
 
 O portal confere o mesmo antes de abrir o PR; este check vale para o PR
 feito à mão. A Promise `servico` recusa de novo no cluster.
@@ -142,6 +145,29 @@ def conferir_compartilhamento(
     return erros
 
 
+def conferir_servico_apagado(docs: list, base: list) -> list[str]:
+    """Regra 4: serviço apagado (ou renomeado) não pode ter banco."""
+    servicos = {nome_de(d) for _, d in docs if d and d.get("kind") == "Servico"}
+    # Os bancos da base também contam: apagar os dois no mesmo PR perde os dados.
+    bancos: dict[str, set[str]] = {}
+    for _, doc in [*base, *docs]:
+        if doc and doc.get("kind") == "postgresql":
+            namespace = str((doc.get("spec") or {}).get("namespace", ""))
+            bancos.setdefault(namespace, set()).add(nome_de(doc))
+    erros = []
+    for arquivo, doc in base:
+        if not doc or doc.get("kind") != "Servico" or nome_de(doc) in servicos:
+            continue
+        nome = nome_de(doc)
+        for banco in sorted(bancos.get(f"app-{nome}", ())):
+            erros.append(
+                f"{arquivo}: este PR apaga o serviço {nome}, e o banco {banco} "
+                f"mora no namespace app-{nome}, que sai junto com os dados. "
+                "Apague antes o banco, num PR só dele."
+            )
+    return erros
+
+
 def main() -> int:
     args = argparse.ArgumentParser()
     args.add_argument("pasta", nargs="?", default="pedidos/pedidos")
@@ -158,10 +184,11 @@ def main() -> int:
         por_time = membros(pathlib.Path(o.entidades)) if o.entidades else None
         pessoas = [o.autor, *o.aprovadores.split(",")]
         erros += conferir_compartilhamento(docs, base, por_time, pessoas)
+        erros += conferir_servico_apagado(docs, base)
     for erro in erros:
         print(f"::error::{erro}")
     if not erros:
-        print("Os recursos usados têm pedido, são do time ou compartilhados com ele.")
+        print("Recursos em uso e serviços apagados conferidos, sem erro.")
     return 1 if erros else 0
 
 

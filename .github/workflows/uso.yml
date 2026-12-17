@@ -3,6 +3,7 @@ name: Uso dos recursos
 # Recusa o PR em que um serviço usa (lista `usa`) um banco ou bucket sem
 # pedido, ou de outro time sem compartilhamento, e o que muda o
 # `compartilhadoCom` de um bucket sem autor ou aprovador do time dono.
+# Recusa também o PR que apaga um serviço com banco, que iria junto.
 # Roda de novo a cada aprovação, que pode liberar o compartilhamento.
 on:
   pull_request:
@@ -22,7 +23,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          # O resultado do merge, e não a ponta da branch: numa branch
+          # atrasada, um serviço novo da main pareceria apagado pelo PR.
+          ref: refs/pull/${{ github.event.pull_request.number }}/merge
           fetch-depth: 0
 
       - uses: actions/setup-python@v5
@@ -35,11 +38,10 @@ jobs:
         run: python -m unittest discover -s .github/scripts -q
 
       - name: Pedidos na base do PR
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+        # O primeiro pai do merge é a main com que ele foi feito.
         run: |
           mkdir -p "$RUNNER_TEMP/base"
-          git archive "$BASE" pedidos/pedidos | tar -x -C "$RUNNER_TEMP/base"
+          git archive HEAD^1 pedidos/pedidos | tar -x -C "$RUNNER_TEMP/base"
 
       - name: Times do catálogo
         env:
