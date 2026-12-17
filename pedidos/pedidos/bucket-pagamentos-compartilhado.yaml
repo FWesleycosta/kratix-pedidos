@@ -21,3 +21,5 @@ spec:
   arquivarDias: 0
   titulo: 'Teste de compartilhamento'
   sistema: 'desenvolvimento'
+  compartilhadoCom:
+    - 'vendas'
