@@ -30,7 +30,3 @@ spec:
   replicas:
     minimo: 2
     maximo: 4
-  usa:
-    - tipo: bucket
-      nome: "pagamentos-compartilhado"
-      acesso: leitura-e-escrita
