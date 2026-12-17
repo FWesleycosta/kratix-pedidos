@@ -30,7 +30,3 @@ spec:
   replicas:
     minimo: 2
     maximo: 4
-  usa:
-    - tipo: bucket
-      nome: 'vendas-teste-saida'
-      acesso: 'leitura-e-escrita'
