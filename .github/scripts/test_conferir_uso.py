@@ -6,7 +6,12 @@ import unittest
 
 import yaml
 
-from conferir_uso import conferir_compartilhamento, conferir_uso, membros
+from conferir_uso import (
+    conferir_compartilhamento,
+    conferir_servico_apagado,
+    conferir_uso,
+    membros,
+)
 
 
 def bucket(nome, time, com=None):
@@ -82,6 +87,40 @@ class Compartilhamento(unittest.TestCase):
         antes, depois = bucket("plat-a", "plataforma"), bucket("plat-a", "plataforma", ["vendas"])
         [erro] = conferir_compartilhamento(docs(depois), docs(antes), None, ["ana"])
         self.assertIn("não leu os times", erro)
+
+
+class ServicoApagado(unittest.TestCase):
+    loja = servico("loja", "vendas")
+
+    def banco_da_loja(self):
+        pedido = banco("loja-db", "vendas")
+        pedido["spec"]["namespace"] = "app-loja"
+        return pedido
+
+    def conferir(self, base, head):
+        return conferir_servico_apagado(docs(*head), docs(*base))
+
+    def test_apagar_servico_com_banco_falha(self):
+        db = self.banco_da_loja()
+        [erro] = self.conferir([self.loja, db], [db])
+        self.assertIn("apaga o serviço loja, e o banco loja-db", erro)
+
+    def test_apagar_os_dois_no_mesmo_pr_falha(self):
+        [erro] = self.conferir([self.loja, self.banco_da_loja()], [])
+        self.assertIn("num PR só dele", erro)
+
+    def test_renomear_servico_com_banco_falha(self):
+        db = self.banco_da_loja()
+        [erro] = self.conferir([self.loja, db], [servico("loja2", "vendas"), db])
+        self.assertIn("apaga o serviço loja,", erro)
+
+    def test_apagar_servico_sem_banco_passa(self):
+        outro = servico("frete", "vendas")
+        db = self.banco_da_loja()
+        self.assertEqual(self.conferir([self.loja, outro, db], [self.loja, db]), [])
+
+    def test_apagar_so_o_banco_passa(self):
+        self.assertEqual(self.conferir([self.loja, self.banco_da_loja()], [self.loja]), [])
 
 
 class Membros(unittest.TestCase):

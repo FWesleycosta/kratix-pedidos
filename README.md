@@ -53,7 +53,9 @@ no homelab-gitops.
 ## Antes de apagar um pedido
 
 - **Serviço:** o namespace dele sai junto, com tudo o que está dentro,
-  inclusive o banco. Prefira **Desligar serviço** no portal, que também
+  inclusive o banco. Por isso, o check **Recursos em uso têm pedido** falha
+  no PR que apaga um serviço com banco: apague antes o banco, num PR só dele.
+  Prefira **Desligar serviço** no portal, que também
   arquiva o repositório do código. Se o serviço usa banco ou bucket, siga a
   ordem de
   [Desligar um serviço](https://github.com/FWesleycosta/homelab-gitops/blob/develop/kratix/README.md#desligar-um-serviço).
