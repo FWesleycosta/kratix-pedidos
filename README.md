@@ -1,13 +1,16 @@
 # kratix-pedidos
 
 Os pedidos que os times fazem à plataforma do homelab: serviços, bancos,
-buckets e namespaces. Cada pedido é um arquivo YAML em `pedidos/pedidos/`, e o
-arquivo é a fonte do que existe no cluster. Criar o arquivo cria o recurso,
-mudar o arquivo muda o recurso e apagar o arquivo apaga o recurso.
+buckets, namespaces e repositórios. Cada pedido é um arquivo YAML em
+`pedidos/pedidos/`, e o arquivo é a fonte do que existe no cluster. Criar o
+arquivo cria o recurso, mudar o arquivo muda o recurso e apagar o arquivo apaga
+o recurso. A exceção é o repositório: o pedido só o cria, e depois ele é do
+time.
 
 > [!WARNING]
 > Este repositório é público. Não ponha senha, token ou dado sensível num
-> pedido.
+> pedido. Isso vale para o nome, o título e a descrição de um repositório
+> privado, que ficam à vista aqui.
 
 ## O que se pede aqui
 
@@ -17,6 +20,7 @@ mudar o arquivo muda o recurso e apagar o arquivo apaga o recurso.
 | `<serviço>-<banco>.yaml` | `postgresql` | um banco PostgreSQL no cluster, para esse serviço |
 | `bucket-<time>-<nome>.yaml` | `Bucket` | um bucket na AWS |
 | `team-<time>.yaml` | `TeamNamespace` | um namespace para o time, com limite de recursos |
+| `repositorio-<nome>.yaml` | `Repositorio` | um repositório no GitHub, com os arquivos padrão e as branches `main` e `develop` |
 
 O caminho normal é pedir pelo portal (Backstage), na tela Criar: ele monta o
 arquivo e abre o PR. Dá para escrever o arquivo à mão, e as regras são as
@@ -36,7 +40,7 @@ mesmas.
 5. O estado aparece no próprio pedido e na tela Meus pedidos do portal.
 
 Os detalhes de cada passo estão no
-[README do Kratix](https://github.com/FWesleycosta/homelab-gitops/blob/develop/kratix/README.md),
+[README do Kratix](https://github.com/FWesleycosta/homelab-gitops/blob/develop/plataforma/kratix/README.md),
 no homelab-gitops.
 
 ## Regras
@@ -45,7 +49,7 @@ no homelab-gitops.
   qualquer tipo fora da tabela acima.
 - Os campos e os limites de cada pedido estão no contrato da Promise (a
   definição do serviço oferecido), em
-  [`kratix/promises/`](https://github.com/FWesleycosta/homelab-gitops/tree/develop/kratix/promises)
+  [`kratix/promises/`](https://github.com/FWesleycosta/homelab-gitops/tree/develop/plataforma/kratix/promises)
   do homelab-gitops. Cada pasta tem um pedido completo em
   `examples/request.yaml`. O cluster recusa um pedido fora do contrato.
 - Só o que está em `pedidos/` vai para o cluster. Este README fica de fora.
@@ -58,8 +62,10 @@ no homelab-gitops.
   Prefira **Desligar serviço** no portal, que também
   arquiva o repositório do código. Se o serviço usa banco ou bucket, siga a
   ordem de
-  [Desligar um serviço](https://github.com/FWesleycosta/homelab-gitops/blob/develop/kratix/README.md#desligar-um-serviço).
+  [Desligar um serviço](https://github.com/FWesleycosta/homelab-gitops/blob/develop/plataforma/kratix/README.md#desligar-um-serviço).
 - **Banco:** os dados são apagados. Se um serviço usa o banco, tire-o antes da
   lista `usa` do pedido do serviço.
 - **Bucket:** a AWS só apaga o bucket vazio. Com arquivos dentro, a exclusão
   fica presa até alguém esvaziar o bucket.
+- **Repositório:** apagar o pedido não apaga o repositório. Para acabar com ele,
+  apague-o no GitHub e depois apague o pedido.
