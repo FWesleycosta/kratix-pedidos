@@ -30,3 +30,7 @@ spec:
   replicas:
     minimo: 2
     maximo: 4
+  usa:
+    - tipo: bucket
+      nome: "vendas-teste-pr-623"
+      acesso: leitura-e-escrita
