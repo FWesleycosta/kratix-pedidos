@@ -30,3 +30,5 @@ spec:
   replicas:
     minimo: 2
     maximo: 4
+  variaveis:
+    TESTE_PORTAL: "1"
