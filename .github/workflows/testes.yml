@@ -1,3 +1,4 @@
+# Teste descartável.
 name: Testes dos checks
 
 # Roda os testes que vêm no PR, por isso fica à parte dos checks dos pedidos
