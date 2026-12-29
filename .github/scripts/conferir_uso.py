@@ -12,11 +12,13 @@
    serviço, que sai junto. Vale mesmo se o PR apaga também o pedido do
    banco: ele sai antes, num PR só dele.
 
+Antes delas, o pedidos.py recusa o que está fora do lugar ou do formato.
+
 O portal confere o mesmo antes de abrir o PR; este check vale para o PR
 feito à mão. A Promise `servico` recusa de novo no cluster.
 
 Uso:
-  python conferir_uso.py <pasta> [--base <pasta na base>]
+  python conferir_uso.py <pasta pedidos/> [--base <pasta na base>]
       [--entidades <entities.yaml>] [--autor <login>] [--aprovadores a,b]
 """
 
@@ -26,31 +28,10 @@ import sys
 
 import yaml
 
+from pedidos import encerrar, ler, ler_base, nome_de, time_de
+
 # O `kind` do pedido de cada tipo da lista `usa`.
 KIND = {"bucket": "Bucket", "banco": "postgresql"}
-
-
-def ler(pasta: pathlib.Path):
-    """Devolve (arquivo, documento) de cada YAML da pasta; None se inválido."""
-    if not pasta.is_dir():
-        return
-    for arquivo in sorted(pasta.glob("*.y*ml")):
-        try:
-            for doc in yaml.safe_load_all(arquivo.read_text(encoding="utf-8")):
-                if isinstance(doc, dict):
-                    yield arquivo.name, doc
-        except yaml.YAMLError:
-            yield arquivo.name, None
-
-
-def nome_de(doc: dict) -> str:
-    return str((doc.get("metadata") or {}).get("name", ""))
-
-
-def time_de(doc: dict) -> str:
-    """O time dono: `spec.time` no bucket e no serviço, `teamId` no banco."""
-    spec = doc.get("spec") or {}
-    return str(spec.get("time") or spec.get("teamId") or "")
 
 
 def compartilhado(doc: dict) -> list[str]:
@@ -59,12 +40,12 @@ def compartilhado(doc: dict) -> list[str]:
 
 def conferir_uso(docs: list) -> list[str]:
     """Regras 1 e 2, só com os pedidos do PR."""
-    erros = [f"{nome}: YAML inválido" for nome, doc in docs if doc is None]
-    pedidos = {(doc.get("kind"), nome_de(doc)): doc for _, doc in docs if doc}
+    erros = []
+    pedidos = {(doc.get("kind"), nome_de(doc)): doc for _, doc in docs}
     for arquivo, doc in docs:
-        if not doc or doc.get("kind") != "Servico":
+        if doc.get("kind") != "Servico":
             continue
-        servico, time = nome_de(doc) or arquivo, time_de(doc)
+        servico, time = nome_de(doc), time_de(doc)
         for item in (doc.get("spec") or {}).get("usa") or []:
             tipo = (item or {}).get("tipo")
             recurso = (item or {}).get("nome")
@@ -121,10 +102,10 @@ def conferir_compartilhamento(
     pessoas: list[str],
 ) -> list[str]:
     """Regra 3: quem muda `compartilhadoCom` é do time dono do bucket."""
-    antes = {nome_de(d): compartilhado(d) for _, d in base if d and d.get("kind") == "Bucket"}
+    antes = {nome_de(d): compartilhado(d) for _, d in base if d.get("kind") == "Bucket"}
     erros = []
     for arquivo, doc in docs:
-        if not doc or doc.get("kind") != "Bucket":
+        if doc.get("kind") != "Bucket":
             continue
         nome, agora = nome_de(doc), compartilhado(doc)
         if agora == antes.get(nome, []):
@@ -147,16 +128,16 @@ def conferir_compartilhamento(
 
 def conferir_servico_apagado(docs: list, base: list) -> list[str]:
     """Regra 4: serviço apagado (ou renomeado) não pode ter banco."""
-    servicos = {nome_de(d) for _, d in docs if d and d.get("kind") == "Servico"}
+    servicos = {nome_de(d) for _, d in docs if d.get("kind") == "Servico"}
     # Os bancos da base também contam: apagar os dois no mesmo PR perde os dados.
     bancos: dict[str, set[str]] = {}
     for _, doc in [*base, *docs]:
-        if doc and doc.get("kind") == "postgresql":
+        if doc.get("kind") == "postgresql":
             namespace = str((doc.get("spec") or {}).get("namespace", ""))
             bancos.setdefault(namespace, set()).add(nome_de(doc))
     erros = []
     for arquivo, doc in base:
-        if not doc or doc.get("kind") != "Servico" or nome_de(doc) in servicos:
+        if doc.get("kind") != "Servico" or nome_de(doc) in servicos:
             continue
         nome = nome_de(doc)
         for banco in sorted(bancos.get(f"app-{nome}", ())):
@@ -168,28 +149,27 @@ def conferir_servico_apagado(docs: list, base: list) -> list[str]:
     return erros
 
 
-def main() -> int:
+def main(argumentos: list[str] | None = None) -> int:
     args = argparse.ArgumentParser()
-    args.add_argument("pasta", nargs="?", default="pedidos/pedidos")
+    args.add_argument("pasta", nargs="?", default="pedidos")
     args.add_argument("--base")
     args.add_argument("--entidades")
     args.add_argument("--autor", default="")
     args.add_argument("--aprovadores", default="")
-    o = args.parse_args()
+    o = args.parse_args(argumentos)
 
-    docs = list(ler(pathlib.Path(o.pasta)))
+    docs, fora_do_lugar = ler(pathlib.Path(o.pasta))
+    if fora_do_lugar:
+        # Sem todos os pedidos lidos, as regras abaixo dariam erros falsos.
+        return encerrar(fora_do_lugar, "")
     erros = conferir_uso(docs)
     if o.base is not None:
-        base = list(ler(pathlib.Path(o.base)))
+        base = ler_base(pathlib.Path(o.base))
         por_time = membros(pathlib.Path(o.entidades)) if o.entidades else None
         pessoas = [o.autor, *o.aprovadores.split(",")]
         erros += conferir_compartilhamento(docs, base, por_time, pessoas)
         erros += conferir_servico_apagado(docs, base)
-    for erro in erros:
-        print(f"::error::{erro}")
-    if not erros:
-        print("Recursos em uso e serviços apagados conferidos, sem erro.")
-    return 1 if erros else 0
+    return encerrar(erros, "Recursos em uso e serviços apagados conferidos, sem erro.")
 
 
 if __name__ == "__main__":
