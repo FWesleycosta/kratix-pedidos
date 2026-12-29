@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   catalogo:
@@ -38,11 +39,14 @@ jobs:
       - name: Separar a base
         # O primeiro pai do merge é a main, de onde vêm os scripts e os pedidos
         # de antes. O segundo é o commit que este check aprova ou recusa.
+        # O destino é lido agora: a execução repetida traz o de quando nasceu.
         env:
-          BASE: ${{ github.event.pull_request.base.ref }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
           COMMIT: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ "$BASE" != main ]; then
+          destino=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .base.ref)
+          if [ "$destino" != main ]; then
             echo "::error::Este check só vale para PR com destino à main."
             exit 1
           fi

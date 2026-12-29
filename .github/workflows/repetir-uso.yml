@@ -1,0 +1,47 @@
+name: Repetir o check de uso
+
+# O check "Recursos em uso têm pedido" lê as aprovações, mas só roda quando o PR
+# muda. Aqui, a aprovação dada ou retirada repete a execução original dele.
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+jobs:
+  repetir:
+    # Não use o nome de um check obrigatório. Em PR de fork, o token só lê.
+    name: Repetir depois da revisão
+    if: >-
+      github.event.review.state != 'commented' &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: write
+    steps:
+      - name: Repetir a execução deste commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+          RAMO: ${{ github.event.pull_request.head.ref }}
+        # Execução em andamento pode ter lido as aprovações antes desta: espera
+        # ela terminar e repete. O pedido recusado também é tentado de novo,
+        # porque outra revisão pode ter repetido a execução no mesmo instante.
+        run: |
+          for tentativa in $(seq 40); do
+            execucao=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/uso.yml/runs" \
+              -f event=pull_request -f head_sha="$COMMIT" -f branch="$RAMO" \
+              --jq '.workflow_runs | max_by(.run_number) | select(. != null) | "\(.id) \(.status)"') || execucao=
+            echo "$tentativa: ${execucao:-nenhuma execução ainda}"
+            id=${execucao% *}
+            if [ "${execucao#* }" = completed ] &&
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/rerun"; then
+              echo "Execução $id repetida."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::O check não foi repetido. Veja no README como repeti-lo."
+          exit 1
