@@ -12,13 +12,13 @@ metadata:
   name: 'cotacao-frete'
   namespace: pedidos
   # Rastreabilidade, como no pedido de PostgreSQL
-  # (ex.: kubectl get servicos -n pedidos -l lab.local/time=vendas).
+  # (ex.: kubectl get servicos -n pedidos -l trilha.io/time=vendas).
   labels:
     app.kubernetes.io/managed-by: backstage
-    lab.local/time: 'vendas'
+    trilha.io/time: 'vendas'
   annotations:
     backstage.io/source-template: template:default/criar-servico
-    lab.local/solicitante: 'user:default/fwesleycosta'
+    trilha.io/solicitante: 'user:default/fwesleycosta'
 spec:
   time: 'vendas'
   sistema: 'desenvolvimento'
