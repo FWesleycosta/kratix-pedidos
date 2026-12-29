@@ -88,3 +88,5 @@ para `.github/scripts/`: confira à mão, antes do merge, toda mudança em
   fica presa até alguém esvaziar o bucket.
 - **Repositório:** apagar o pedido não apaga o repositório. Para acabar com ele,
   apague-o no GitHub e depois apague o pedido.
+
+<!-- Linha de teste: não mesclar. -->
