@@ -1,0 +1,13 @@
+# Pedido de teste: não mesclar.
+apiVersion: platform.lab.local/v1alpha1
+kind: TeamNamespace
+metadata:
+  name: 'teste-check'
+  namespace: pedidos
+  labels:
+    app.kubernetes.io/managed-by: backstage
+    trilha.io/time: 'teste-check'
+spec:
+  team: 'teste-check'
+  cpu: '100m'
+  memory: '64Mi'
