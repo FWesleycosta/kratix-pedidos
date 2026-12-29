@@ -1,6 +1,9 @@
 """Testes do conferir_uso.py: python -m unittest discover .github/scripts"""
 
+import contextlib
+import io
 import pathlib
+import shutil
 import tempfile
 import unittest
 
@@ -10,8 +13,10 @@ from conferir_uso import (
     conferir_compartilhamento,
     conferir_servico_apagado,
     conferir_uso,
+    main,
     membros,
 )
+from test_pedidos import PastaDePedidos, pedido
 
 
 def bucket(nome, time, com=None):
@@ -136,6 +141,40 @@ class Membros(unittest.TestCase):
                 membros(arquivo),
                 {"plataforma": {"ana"}, "vendas": {"ana"}, "pagamentos": {"caio"}},
             )
+
+
+class Execucao(PastaDePedidos):
+    """O main inteiro, com o leitor e as regras ligados."""
+
+    def rodar(self, *argumentos):
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida):
+            codigo = main([str(self.raiz), *argumentos])
+        return codigo, saida.getvalue()
+
+    def test_pasta_no_padrao_passa(self):
+        self.assertEqual(self.rodar()[0], 0)
+
+    def test_arquivo_fora_do_lugar_falha(self):
+        self.gravar("pedidos/x/servico-loja.yaml", pedido("Servico", "loja"))
+        codigo, saida = self.rodar()
+        self.assertEqual(codigo, 1)
+        self.assertIn("::error::pedidos/pedidos/x: pasta não aceita", saida)
+
+    def test_apagar_servico_e_banco_que_estava_com_nome_errado(self):
+        db = pedido("postgresql", "loja-db")
+        db["spec"]["namespace"] = "app-loja"
+        novos = [
+            self.gravar("pedidos/banco.yaml", db),
+            self.gravar("pedidos/servico-loja.yaml", pedido("Servico", "loja")),
+        ]
+        base = self.raiz.parent / "base" / "pedidos"
+        shutil.copytree(self.raiz, base)
+        for arquivo in novos:
+            arquivo.unlink()
+        codigo, saida = self.rodar("--base", str(base))
+        self.assertEqual(codigo, 1)
+        self.assertIn("apaga o serviço loja, e o banco loja-db", saida)
 
 
 if __name__ == "__main__":
