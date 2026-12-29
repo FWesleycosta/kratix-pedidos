@@ -1,0 +1,15 @@
+# Pedido de teste: não mesclar.
+apiVersion: platform.lab.local/v1alpha1
+kind: TeamNamespace
+metadata:
+  name: 'teste-solicitante'
+  namespace: pedidos
+  labels:
+    app.kubernetes.io/managed-by: backstage
+    trilha.io/time: 'pagamentos'
+  annotations:
+    trilha.io/solicitante: 'user:default/fwesleycosta'
+spec:
+  team: 'pagamentos'
+  cpu: '100m'
+  memory: '64Mi'
