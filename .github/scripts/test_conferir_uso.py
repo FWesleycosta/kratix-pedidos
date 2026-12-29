@@ -177,5 +177,129 @@ class Execucao(PastaDePedidos):
         self.assertIn("apaga o serviço loja, e o banco loja-db", saida)
 
 
+class QuemPede(PastaDePedidos):
+    """Regras 5 e 6, pelo main: ana é da plataforma, bia de vendas, caio de compras."""
+
+    def setUp(self):
+        super().setUp()
+        self.base = self.raiz.parent / "base" / "pedidos"
+        self.entidades = self.raiz.parent / "entities.yaml"
+        times = {"plataforma": ["Ana"], "vendas": ["bia"], "compras": ["caio"], "pagamentos": []}
+        grupos = [
+            {"kind": "Group", "metadata": {"name": time}, "spec": {"members": pessoas}}
+            for time, pessoas in times.items()
+        ]
+        self.entidades.write_text(yaml.safe_dump_all(grupos), encoding="utf-8")
+
+    def na_base(self):
+        """O que está gravado até aqui passa a ser a main."""
+        shutil.copytree(self.raiz, self.base)
+
+    def conferir(self, autor, aprovadores="", entidades=True):
+        saida = io.StringIO()
+        argumentos = [str(self.raiz), "--base", str(self.base), "--autor", autor, "--aprovadores", aprovadores]
+        if entidades:
+            argumentos += ["--entidades", str(self.entidades)]
+        with contextlib.redirect_stdout(saida):
+            codigo = main(argumentos)
+        self.assertEqual(codigo, 1 if "::error::" in saida.getvalue() else 0)
+        return saida.getvalue()
+
+    def passa(self, autor, aprovadores=""):
+        self.assertNotIn("::error::", self.conferir(autor, aprovadores))
+
+    def falha(self, texto, autor, aprovadores=""):
+        self.assertIn(texto, self.conferir(autor, aprovadores))
+
+    def test_criar_e_do_time_ou_da_plataforma(self):
+        for kind, arquivo in (
+            ("Servico", "servico-loja.yaml"),
+            ("Bucket", "bucket-loja.yaml"),
+            ("postgresql", "loja.yaml"),
+        ):
+            with self.subTest(kind):
+                shutil.rmtree(self.base, ignore_errors=True)
+                self.na_base()
+                novo = self.gravar(f"pedidos/{arquivo}", pedido(kind, "loja", "vendas"))
+                self.passa("BIA")
+                self.passa("ana")
+                self.passa("caio", "x,Bia")
+                self.falha("é do time vendas", "caio")
+                self.falha("é do time vendas", "", "caio")
+                novo.unlink()
+
+    def test_sem_autor_valido_so_a_aprovacao_libera(self):
+        self.na_base()
+        self.gravar("pedidos/servico-loja.yaml", pedido("Servico", "loja", "vendas"))
+        self.falha("é do time vendas", "")
+        self.passa("", "bia")
+
+    def test_time_sem_pessoas_ou_fora_do_catalogo_e_da_plataforma(self):
+        self.na_base()
+        for time in ("pagamentos", "fantasma"):
+            self.gravar("pedidos/servico-loja.yaml", pedido("Servico", "loja", time))
+            self.falha(f"é do time {time}", "bia")
+            self.passa("ana")
+
+    def test_trocar_o_time_pede_os_dois(self):
+        self.gravar("pedidos/bucket-loja.yaml", pedido("Bucket", "loja", "vendas"))
+        self.na_base()
+        self.gravar("pedidos/bucket-loja.yaml", pedido("Bucket", "loja", "compras"))
+        self.falha("é do time vendas", "caio")
+        self.falha("é do time compras", "bia")
+        self.passa("caio", "bia")
+        self.passa("ana")
+
+    def test_apagar_e_renomear(self):
+        antigo = self.gravar("pedidos/servico-loja.yaml", pedido("Servico", "loja", "vendas"))
+        self.na_base()
+        antigo.unlink()
+        self.falha("servico-loja.yaml: este pedido é do time vendas", "caio")
+        self.passa("bia")
+        self.gravar("pedidos/servico-loja2.yaml", pedido("Servico", "loja2", "compras"))
+        self.falha("servico-loja.yaml: este pedido é do time vendas", "caio")
+
+    def test_comentario_conta_como_mudanca(self):
+        arquivo = self.gravar("pedidos/servico-loja.yaml", pedido("Servico", "loja", "vendas"))
+        self.na_base()
+        arquivo.write_bytes(arquivo.read_bytes() + b"# nota\n")
+        self.falha("é do time vendas", "caio")
+        self.passa("bia")
+
+    def test_sem_mudar_pedido_nao_pede_ninguem(self):
+        self.gravar("pedidos/servico-loja.yaml", pedido("Servico", "loja", "vendas"))
+        self.na_base()
+        self.passa("")
+        self.assertNotIn("::error::", self.conferir("", entidades=False))
+
+    def test_sem_catalogo_falha(self):
+        self.na_base()
+        self.gravar("pedidos/servico-loja.yaml", pedido("Servico", "loja", "vendas"))
+        self.assertIn("não leu os times", self.conferir("ana", entidades=False))
+
+    def com_solicitante(self, solicitante):
+        doc = pedido("Servico", "loja", "vendas")
+        doc["metadata"].setdefault("annotations", {})["trilha.io/solicitante"] = solicitante
+        self.gravar("pedidos/servico-loja.yaml", doc)
+
+    def test_solicitante_e_o_autor_ou_quem_aprovou(self):
+        self.na_base()
+        self.com_solicitante("user:default/Bia")
+        self.passa("bia")
+        self.passa("ana", "bia")
+        self.falha("trilha.io/solicitante é user:default/Bia", "ana")
+        self.com_solicitante("group:default/bia")
+        self.falha("trilha.io/solicitante é group:default/bia", "bia")
+
+    def test_solicitante_antigo_continua(self):
+        self.com_solicitante("user:default/bia")
+        self.na_base()
+        arquivo = self.raiz / "pedidos/servico-loja.yaml"
+        arquivo.write_bytes(arquivo.read_bytes() + b"# nota\n")
+        self.passa("ana")
+        self.com_solicitante("user:default/caio")
+        self.falha("trilha.io/solicitante é user:default/caio", "ana")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,21 +1,20 @@
 name: Uso dos recursos
 
+# Recusa o PR que cria, muda ou apaga um pedido sem autor ou aprovador do time
+# dono ou da plataforma, e o que põe outra pessoa como solicitante.
 # Recusa o PR em que um serviço usa (lista `usa`) um banco ou bucket sem
 # pedido, ou de outro time sem compartilhamento, e o que muda o
 # `compartilhadoCom` de um bucket sem autor ou aprovador do time dono.
 # Recusa também o PR que apaga um serviço com banco, que iria junto, e
 # qualquer arquivo de pedidos/ que o Argo CD aplicaria fora do padrão.
-# Roda de novo a cada aprovação, que pode liberar o compartilhamento.
+# O repetir-uso.yml repete a execução depois de cada aprovação. Não ponha aqui o
+# pull_request_review: seria outra execução, e a vermelha continuaria contando.
 # Os scripts são os da main; este arquivo, não. Mudança em .github/ é conferida
 # à mão antes do merge.
 # Os passos até o catálogo se repetem no catalogo.yml; mude os dois juntos.
 on:
   pull_request:
     branches: [main]
-  # Não aceita filtro de branch: revisão em PR para outra branch fica vermelha
-  # no passo "Separar a base", porque job pulado contaria como aprovado.
-  pull_request_review:
-    types: [submitted, dismissed]
 
 permissions:
   contents: read
@@ -46,11 +45,14 @@ jobs:
       - name: Separar a base
         # O primeiro pai do merge é a main, de onde vêm os scripts e os pedidos
         # de antes. O segundo é o commit que este check aprova ou recusa.
+        # O destino é lido agora: a execução repetida traz o de quando nasceu.
         env:
-          BASE: ${{ github.event.pull_request.base.ref }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
           COMMIT: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ "$BASE" != main ]; then
+          destino=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .base.ref)
+          if [ "$destino" != main ]; then
             echo "::error::Este check só vale para PR com destino à main."
             exit 1
           fi
@@ -76,22 +78,44 @@ jobs:
             -H "Accept: application/vnd.github.raw" \
             "https://api.github.com/repos/FWesleycosta/backstage/contents/catalog/entities.yaml?ref=develop"
 
-      - name: Quem aprovou
-        id: aprovadores
+      - name: Autor e aprovadores
+        id: pessoas
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+          RAMO: ${{ github.event.pull_request.head.ref }}
+          AUTOR: ${{ github.event.pull_request.user.login }}
         run: |
-          # A última palavra de cada pessoa: aprovação depois retirada não vale.
-          lista=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --paginate \
-            --jq '[.[] | select(.state != "COMMENTED")] | group_by(.user.login)
-                  | map(last | select(.state == "APPROVED") | .user.login) | join(",")')
-          echo "lista=$lista" >> "$GITHUB_OUTPUT"
+          # A última palavra de cada pessoa, e só se for sobre o último commit:
+          # quem aprovou antes não viu o que entrou depois.
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --paginate --slurp > "$RUNNER_TEMP/revisoes.json"
+          aprovadores=$(jq -r '[add[] | select(.state != "COMMENTED")] | group_by(.user.login)
+            | map(last | select(.state == "APPROVED" and .commit_id == env.COMMIT) | .user.login)
+            | join(",")' "$RUNNER_TEMP/revisoes.json")
+
+          # O autor só conta se o último push da branch foi dele. O registro do
+          # push pode demorar um pouco; sem ele, só uma aprovação libera.
+          autor=
+          for _ in 1 2 3 4 5 6; do
+            push=$(gh api -X GET "repos/$GITHUB_REPOSITORY/activity" -f ref="refs/heads/$RAMO" -f per_page=1 \
+              --jq '.[0] | "\(.after) \(.actor.login)"') || push=
+            if [ "${push% *}" = "$COMMIT" ]; then
+              if [ "${push#* }" = "$AUTOR" ]; then autor=$AUTOR; fi
+              break
+            fi
+            sleep 5
+          done
+          if [ -z "$autor" ]; then
+            echo "::notice::O último push não foi do autor do PR, ou não foi achado: só uma aprovação libera."
+          fi
+          echo "autor=$autor" >> "$GITHUB_OUTPUT"
+          echo "aprovadores=$aprovadores" >> "$GITHUB_OUTPUT"
 
       - name: Conferir
         env:
-          AUTOR: ${{ github.event.pull_request.user.login }}
-          APROVADORES: ${{ steps.aprovadores.outputs.lista }}
+          AUTOR: ${{ steps.pessoas.outputs.autor }}
+          APROVADORES: ${{ steps.pessoas.outputs.aprovadores }}
         run: |
           python "$RUNNER_TEMP/base/.github/scripts/conferir_uso.py" pr/pedidos \
             --base "$RUNNER_TEMP/base/pedidos" \

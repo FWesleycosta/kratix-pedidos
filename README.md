@@ -31,9 +31,9 @@ mesmas.
 1. O portal (ou uma pessoa) abre um PR para a `main` com o arquivo do pedido.
 2. Dois checks precisam passar: **Catálogo no padrão**, que confere se o time e
    o sistema do pedido existem no catálogo do portal, e **Recursos em uso têm
-   pedido**, que confere o formato do pedido e o uso de bancos e buckets.
-   A `main` só muda por PR, e não há aprovação obrigatória: quem abriu pode
-   fazer o merge, pelo GitHub ou pelo portal.
+   pedido**, que confere o formato do pedido, quem pede e o uso de bancos e
+   buckets. A `main` só muda por PR. Quem é do time dono ou da plataforma não
+   precisa de aprovação: abre o PR e faz o merge, pelo GitHub ou pelo portal.
 3. Depois do merge, o Argo CD (a ferramenta que aplica no cluster o que está
    no Git) aplica o arquivo no namespace `pedidos`.
 4. O Kratix (o orquestrador da plataforma) recebe o pedido, gera os arquivos
@@ -57,6 +57,33 @@ no homelab-gitops.
 - Só o que está em `pedidos/` vai para o cluster. Este README fica de fora.
 - Cada pedido fica no próprio arquivo, em `pedidos/pedidos/`, com o nome da
   tabela acima. O check recusa outra pasta, outro nome e outra extensão.
+
+## Quem pode mexer num pedido
+
+- **Criar, mudar ou apagar:** o time dono ou a plataforma. Até um comentário no
+  arquivo conta como mudança. Se o pedido troca de time, vale para o time de
+  antes e para o de depois.
+- **Mudar com quem um bucket é compartilhado (`compartilhadoCom`):** só o time
+  dono.
+- **`trilha.io/solicitante`:** num pedido novo, ou quando muda, é quem abriu ou
+  quem aprovou o PR.
+
+Os times são os do catálogo do portal, e o nome do `User` no catálogo precisa
+ser o login da pessoa no GitHub. Quem não é do time pode abrir o PR, e a
+aprovação de alguém do time libera o check:
+
+- A branch do PR precisa ser deste repositório. O check sempre falha em PR de
+  fork.
+- A aprovação vale só para o último commit. Depois de um commit novo, inclusive
+  o do botão **Update branch**, aprove de novo.
+- Quem abriu o PR só conta se o último push foi dele. Se outra pessoa enviou um
+  commit, é preciso uma aprovação.
+- O check se repete sozinho depois de cada aprovação, dada ou retirada. Antes do
+  merge, veja em **Actions** se a última execução de **Repetir o check de uso**
+  terminou bem. Se ela falhou, o check ainda mostra o resultado anterior: envie
+  um commit novo ao PR e peça a aprovação de novo. Isso acontece, por exemplo,
+  30 dias depois da primeira execução ou depois de 50 repetições, que são os
+  limites do GitHub.
 
 ## Mudar os checks
 

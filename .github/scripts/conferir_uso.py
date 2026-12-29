@@ -1,4 +1,4 @@
-"""Confere a lista `usa` dos pedidos `Servico` e quem compartilha buckets.
+"""Confere quem pede, a lista `usa` dos serviços e quem compartilha buckets.
 
 1. Todo recurso que um serviço usa precisa ter o pedido dele na pasta. Assim,
    o PR que apaga um banco ou um bucket ainda em uso falha, e o que liga um
@@ -11,6 +11,11 @@
 4. O PR não apaga um serviço que tem banco: o banco mora no namespace do
    serviço, que sai junto. Vale mesmo se o PR apaga também o pedido do
    banco: ele sai antes, num PR só dele.
+5. Criar, mudar ou apagar um pedido é do time dono ou da plataforma: o autor do
+   PR, ou quem o aprovou, precisa ser de um dos dois. Se o time do pedido muda,
+   vale para o de antes e para o de depois.
+6. A anotação trilha.io/solicitante, quando nasce ou muda, é o autor do PR ou
+   quem o aprovou: a Promise a copia para o catálogo.
 
 Antes delas, o pedidos.py recusa o que está fora do lugar ou do formato.
 
@@ -29,6 +34,10 @@ import sys
 import yaml
 
 from pedidos import encerrar, ler, ler_base, nome_de, time_de
+
+# Mexe no pedido de qualquer time, como no portal (accessPolicy.ts).
+PLATAFORMA = "plataforma"
+SOLICITANTE = "trilha.io/solicitante"
 
 # O `kind` do pedido de cada tipo da lista `usa`.
 KIND = {"bucket": "Bucket", "banco": "postgresql"}
@@ -149,6 +158,51 @@ def conferir_servico_apagado(docs: list, base: list) -> list[str]:
     return erros
 
 
+def mudancas(raiz: pathlib.Path, docs: list, raiz_base: pathlib.Path, base: list) -> list:
+    """(arquivo, antes, depois) de cada pedido criado (sem antes), mudado ou apagado (sem depois).
+
+    Compara o arquivo, e não os campos: até um comentário conta como mudança, e
+    nada depende de como o PyYAML lê cada valor.
+    """
+    chave = lambda doc: (doc["kind"], nome_de(doc))
+    novos = {chave(doc): (arquivo, doc) for arquivo, doc in docs}
+    velhos = {chave(doc): (arquivo, doc) for arquivo, doc in base}
+    lista = []
+    for pedido in sorted(novos.keys() | velhos.keys()):
+        arquivo, depois = novos.get(pedido, (None, None))
+        arquivo_antes, antes = velhos.get(pedido, (None, None))
+        if arquivo == arquivo_antes and (
+            (raiz.parent / arquivo).read_bytes() == (raiz_base.parent / arquivo).read_bytes()
+        ):
+            continue
+        lista.append((arquivo or arquivo_antes, antes, depois))
+    return lista
+
+
+def conferir_quem_pede(mudados: list, por_time: dict[str, set[str]] | None, pessoas: list[str]) -> list[str]:
+    """Regras 5 e 6."""
+    if mudados and por_time is None:
+        return ["O check não leu os times do catálogo para saber quem pode mudar os pedidos."]
+    logins = {p.lower() for p in pessoas if p}
+    solicitante_de = lambda doc: ((doc or {"metadata": {}})["metadata"].get("annotations") or {}).get(SOLICITANTE)
+    erros = []
+    for arquivo, antes, depois in mudados:
+        for time in sorted({time_de(doc) for doc in (antes, depois) if doc}):
+            if not logins & (por_time.get(time, set()) | por_time.get(PLATAFORMA, set())):
+                erros.append(
+                    f"{arquivo}: este pedido é do time {time}. Peça a aprovação de alguém do time "
+                    f"{time} ou da {PLATAFORMA}, dada depois do último commit."
+                )
+        solicitante = solicitante_de(depois)
+        if solicitante and solicitante != solicitante_de(antes):
+            if solicitante.lower() not in {f"user:default/{login}" for login in logins}:
+                erros.append(
+                    f"{arquivo}: {SOLICITANTE} é {solicitante}, que não é o autor do último commit "
+                    "deste PR nem quem o aprovou. Use user:default/<login> de um deles."
+                )
+    return erros
+
+
 def main(argumentos: list[str] | None = None) -> int:
     args = argparse.ArgumentParser()
     args.add_argument("pasta", nargs="?", default="pedidos")
@@ -169,7 +223,9 @@ def main(argumentos: list[str] | None = None) -> int:
         pessoas = [o.autor, *o.aprovadores.split(",")]
         erros += conferir_compartilhamento(docs, base, por_time, pessoas)
         erros += conferir_servico_apagado(docs, base)
-    return encerrar(erros, "Recursos em uso e serviços apagados conferidos, sem erro.")
+        mudados = mudancas(pathlib.Path(o.pasta), docs, pathlib.Path(o.base), base)
+        erros += conferir_quem_pede(mudados, por_time, pessoas)
+    return encerrar(erros, "Quem pede, recursos em uso e serviços apagados conferidos, sem erro.")
 
 
 if __name__ == "__main__":
