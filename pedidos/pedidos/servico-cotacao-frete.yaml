@@ -1,3 +1,4 @@
+# Teste descartável.
 # Pedido de serviço ao Kratix. Promise: servico (homelab-gitops,
 # kratix/promises/servico/promise.yaml), que gera o namespace app-cotacao-frete,
 # o Deployment, a rota HTTPS e o resto.
