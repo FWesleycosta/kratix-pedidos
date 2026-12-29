@@ -5,7 +5,9 @@
    recurso que não existe também.
 2. O recurso é do time do serviço; de outro time, só o bucket que o dono
    compartilha com o time do serviço (`compartilhadoCom`). O banco nunca:
-   ele mora no namespace do serviço.
+   ele mora no namespace do serviço. Por isso, o pedido de banco também só
+   vale no namespace `app-<serviço>` de um serviço da pasta, do mesmo time. O
+   nome do serviço não tem `-pr-`: `app-loja-pr-7` é o preview do PR 7 da loja.
 3. Mudou o `compartilhadoCom` de um bucket (ou nasceu um bucket com ele): o
    autor do PR, ou quem o aprovou, precisa ser do time dono no catálogo.
 4. O PR não apaga um serviço que tem banco: o banco mora no namespace do
@@ -42,14 +44,53 @@ SOLICITANTE = "trilha.io/solicitante"
 # O `kind` do pedido de cada tipo da lista `usa`.
 KIND = {"bucket": "Bucket", "banco": "postgresql"}
 
+# O namespace de um preview é app-<serviço>-pr-<número do PR>.
+PREVIEW = "-pr-"
+
 
 def compartilhado(doc: dict) -> list[str]:
     return sorted(str(t) for t in (doc.get("spec") or {}).get("compartilhadoCom") or [])
 
 
+def conferir_lugar_do_banco(docs: list) -> list[str]:
+    """Regra 2: o banco fica no namespace de um serviço do time dele."""
+    erros = []
+    dono_do_namespace = {}
+    for arquivo, doc in docs:
+        if doc.get("kind") != "Servico":
+            continue
+        servico = nome_de(doc)
+        if PREVIEW in servico:
+            erros.append(
+                f"{arquivo}: o nome do serviço {servico} tem {PREVIEW}, que é dos ambientes "
+                "de preview. Escolha outro nome."
+            )
+            continue
+        dono_do_namespace[f"app-{servico}"] = time_de(doc)
+    for arquivo, doc in docs:
+        if doc.get("kind") != "postgresql":
+            continue
+        banco, time = nome_de(doc), time_de(doc)
+        namespace = str((doc.get("spec") or {}).get("namespace") or "")
+        dono = dono_do_namespace.get(namespace)
+        if dono is None:
+            erros.append(
+                f"{arquivo}: o banco {banco} fica no namespace {namespace or '(vazio)'}, que não é "
+                "de um serviço com pedido nesta pasta. Use app-<serviço>, com o serviço "
+                "pedido antes ou neste PR. Se este PR apaga o serviço, apague antes o "
+                "banco, num PR só dele."
+            )
+        elif dono != time:
+            erros.append(
+                f"{arquivo}: o banco {banco}, do time {time}, fica no namespace {namespace}, de um "
+                f"serviço do time {dono}. O banco é sempre do time do serviço."
+            )
+    return erros
+
+
 def conferir_uso(docs: list) -> list[str]:
     """Regras 1 e 2, só com os pedidos do PR."""
-    erros = []
+    erros = conferir_lugar_do_banco(docs)
     pedidos = {(doc.get("kind"), nome_de(doc)): doc for _, doc in docs}
     for arquivo, doc in docs:
         if doc.get("kind") != "Servico":
