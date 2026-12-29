@@ -26,8 +26,11 @@ def bucket(nome, time, com=None):
     return {"kind": "Bucket", "metadata": {"name": nome}, "spec": spec}
 
 
-def banco(nome, time):
-    return {"kind": "postgresql", "metadata": {"name": nome}, "spec": {"teamId": time}}
+def banco(nome, time, namespace=None):
+    spec = {"teamId": time}
+    if namespace is not None:
+        spec["namespace"] = namespace
+    return {"kind": "postgresql", "metadata": {"name": nome}, "spec": spec}
 
 
 def servico(nome, time, *usa):
@@ -58,12 +61,60 @@ class Uso(unittest.TestCase):
 
     def test_banco_de_outro_time_nunca(self):
         usa = servico("loja", "vendas", ("banco", "plat-db"))
-        [erro] = conferir_uso(docs(banco("plat-db", "plataforma"), usa))
+        dono = servico("painel", "plataforma")
+        [erro] = conferir_uso(docs(banco("plat-db", "plataforma", "app-painel"), dono, usa))
         self.assertIn("Banco é sempre do time do serviço", erro)
 
     def test_tipo_sem_suporte(self):
         [erro] = conferir_uso(docs(servico("loja", "vendas", ("fila", "x"))))
         self.assertIn("sem suporte", erro)
+
+
+class LugarDoBanco(unittest.TestCase):
+    loja = servico("loja", "vendas")
+
+    def test_no_servico_do_mesmo_time_passa(self):
+        # Em qualquer ordem: o serviço pode vir no mesmo PR, depois do banco.
+        db = banco("loja-db", "vendas", "app-loja")
+        self.assertEqual(conferir_uso(docs(db, self.loja)), [])
+        self.assertEqual(conferir_uso(docs(self.loja, db)), [])
+
+    def test_no_servico_de_outro_time_falha(self):
+        [erro] = conferir_uso(docs(self.loja, banco("loja-db", "compras", "app-loja")))
+        self.assertIn("do time compras, fica no namespace app-loja, de um serviço do time vendas", erro)
+
+    def test_servico_que_troca_de_time_sem_o_banco_falha(self):
+        db = banco("loja-db", "vendas", "app-loja")
+        [erro] = conferir_uso(docs(servico("loja", "compras"), db))
+        self.assertIn("de um serviço do time compras", erro)
+
+    def test_servico_com_nome_de_preview_nao_vira_dono(self):
+        # app-loja-pr-7 é o preview do PR 7 da loja, de outro time.
+        falso = servico("loja-pr-7", "compras")
+        db = banco("loja-db", "compras", "app-loja-pr-7")
+        do_nome, do_banco = conferir_uso(docs(self.loja, falso, db))
+        self.assertIn("o nome do serviço loja-pr-7 tem -pr-", do_nome)
+        self.assertIn("não é de um serviço com pedido nesta pasta", do_banco)
+
+    def test_nome_de_servico_com_pr_so_no_meio_e_recusado(self):
+        for nome in ("loja-pr-1", "loja-pr-x", "a-pr-b-pr-1"):
+            with self.subTest(nome):
+                [erro] = conferir_uso(docs(servico(nome, "vendas")))
+                self.assertIn("dos ambientes de preview", erro)
+        for nome in ("loja-pr", "pr-loja", "loja-prod"):
+            with self.subTest(nome):
+                db = banco("loja-db", "vendas", f"app-{nome}")
+                self.assertEqual(conferir_uso(docs(servico(nome, "vendas"), db)), [])
+
+    def test_banco_que_fica_sem_o_servico_diz_a_ordem(self):
+        [erro] = conferir_uso(docs(banco("loja-db", "vendas", "app-loja")))
+        self.assertIn("Se este PR apaga o serviço, apague antes o banco, num PR só dele", erro)
+
+    def test_fora_de_um_servico_com_pedido_falha(self):
+        for namespace in ("app-frete", "app-loja-pr-1", "loja", "kube-system", "", None):
+            with self.subTest(namespace):
+                [erro] = conferir_uso(docs(self.loja, banco("loja-db", "vendas", namespace)))
+                self.assertIn("não é de um serviço com pedido nesta pasta", erro)
 
 
 class Compartilhamento(unittest.TestCase):
@@ -161,6 +212,15 @@ class Execucao(PastaDePedidos):
         self.assertEqual(codigo, 1)
         self.assertIn("::error::pedidos/pedidos/x: pasta não aceita", saida)
 
+    def test_banco_no_servico_de_outro_time_falha(self):
+        db = pedido("postgresql", "loja-db", "compras")
+        db["spec"]["namespace"] = "app-loja"
+        self.gravar("pedidos/loja-db.yaml", db)
+        self.gravar("pedidos/servico-loja.yaml", pedido("Servico", "loja", "vendas"))
+        codigo, saida = self.rodar()
+        self.assertEqual(codigo, 1)
+        self.assertIn("O banco é sempre do time do serviço", saida)
+
     def test_apagar_servico_e_banco_que_estava_com_nome_errado(self):
         db = pedido("postgresql", "loja-db")
         db["spec"]["namespace"] = "app-loja"
@@ -212,6 +272,7 @@ class QuemPede(PastaDePedidos):
         self.assertIn(texto, self.conferir(autor, aprovadores))
 
     def test_criar_e_do_time_ou_da_plataforma(self):
+        self.gravar("pedidos/servico-frete.yaml", pedido("Servico", "frete", "vendas"))
         for kind, arquivo in (
             ("Servico", "servico-loja.yaml"),
             ("Bucket", "bucket-loja.yaml"),
@@ -220,7 +281,10 @@ class QuemPede(PastaDePedidos):
             with self.subTest(kind):
                 shutil.rmtree(self.base, ignore_errors=True)
                 self.na_base()
-                novo = self.gravar(f"pedidos/{arquivo}", pedido(kind, "loja", "vendas"))
+                doc = pedido(kind, "loja", "vendas")
+                if kind == "postgresql":
+                    doc["spec"]["namespace"] = "app-frete"
+                novo = self.gravar(f"pedidos/{arquivo}", doc)
                 self.passa("BIA")
                 self.passa("ana")
                 self.passa("caio", "x,Bia")
