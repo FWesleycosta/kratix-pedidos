@@ -29,7 +29,9 @@ mesmas.
 ## Como um pedido anda
 
 1. O portal (ou uma pessoa) abre um PR para a `main` com o arquivo do pedido.
-2. O check **Catálogo no padrão**, que confere nomes e donos, precisa passar.
+2. Dois checks precisam passar: **Catálogo no padrão**, que confere se o time e
+   o sistema do pedido existem no catálogo do portal, e **Recursos em uso têm
+   pedido**, que confere o formato do pedido e o uso de bancos e buckets.
    A `main` só muda por PR, e não há aprovação obrigatória: quem abriu pode
    fazer o merge, pelo GitHub ou pelo portal.
 3. Depois do merge, o Argo CD (a ferramenta que aplica no cluster o que está
@@ -53,6 +55,23 @@ no homelab-gitops.
   do homelab-gitops. Cada pasta tem um pedido completo em
   `examples/request.yaml`. O cluster recusa um pedido fora do contrato.
 - Só o que está em `pedidos/` vai para o cluster. Este README fica de fora.
+- Cada pedido fica no próprio arquivo, em `pedidos/pedidos/`, com o nome da
+  tabela acima. O check recusa outra pasta, outro nome e outra extensão.
+
+## Mudar os checks
+
+Os checks dos pedidos rodam os scripts da `main`, e não os do PR. Isso vale só
+para `.github/scripts/`: confira à mão, antes do merge, toda mudança em
+`.github/`.
+
+- **Script:** o check **Testes dos scripts** roda os testes no PR, mas não é
+  obrigatório. Espere que ele passe antes do merge.
+- **Argumento novo:** faça dois PRs. No primeiro, o script passa a aceitar o
+  argumento, ainda opcional. No segundo, o workflow passa a usá-lo. Num PR só, o
+  check falha, porque o script da `main` ainda não conhece o argumento.
+- **Script quebrado na `main`:** todos os PRs falham, até o da correção. O dono
+  do repositório desativa a regra `exige-catalogo` (Settings → Rules →
+  Rulesets), faz o merge da correção e ativa a regra de novo.
 
 ## Antes de apagar um pedido
 

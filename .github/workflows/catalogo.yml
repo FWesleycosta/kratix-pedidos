@@ -1,11 +1,75 @@
 name: Catálogo
 
+# Recusa o PR com pedido de um time ou de um sistema que não existe no catálogo
+# do portal, ou com o rótulo do time diferente do time do pedido.
+# Os scripts são os da main; este arquivo, não. Mudança em .github/ é conferida
+# à mão antes do merge.
+# Os passos até o catálogo se repetem no uso.yml; mude os dois juntos.
 on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   catalogo:
-    uses: FWesleycosta/Reusable-Actions/.github/workflows/validar-catalogo.yml@main
-    secrets:
-      CATALOGO_TOKEN: ${{ secrets.CATALOGO_TOKEN }}
+    # O nome exato que a regra exige-catalogo cobra na main.
+    name: catalogo / Catálogo no padrão
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: pip install --quiet pyyaml==6.0.2
+
+      - name: Baixar o PR
+        # O resultado do merge, e não a ponta da branch: numa branch atrasada,
+        # um serviço novo da main pareceria apagado pelo PR. Fica na pasta pr/,
+        # só como dado: nada de lá é executado.
+        uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ github.event.pull_request.number }}/merge
+          path: pr
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Separar a base
+        # O primeiro pai do merge é a main, de onde vêm os scripts e os pedidos
+        # de antes. O segundo é o commit que este check aprova ou recusa.
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$BASE" != main ]; then
+            echo "::error::Este check só vale para PR com destino à main."
+            exit 1
+          fi
+          if [ "$(git -C pr rev-parse HEAD^2)" != "$COMMIT" ]; then
+            echo "::error::O PR mudou depois que este check começou. Rode-o de novo."
+            exit 1
+          fi
+          git -C pr worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+
+      - name: Times e sistemas do catálogo
+        env:
+          TOKEN: ${{ secrets.CATALOGO_TOKEN }}
+        # Lê da develop, a mesma branch que o portal no cluster lê
+        # (homelab-gitops, backstage/app-config.lab.yaml): quem entra num
+        # time vale para o portal e para este check ao mesmo tempo.
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Falta o secret CATALOGO_TOKEN, que lê o catálogo do portal. PR de fork não o recebe."
+            exit 1
+          fi
+          curl -fsSL -o "$RUNNER_TEMP/entidades.yaml" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github.raw" \
+            "https://api.github.com/repos/FWesleycosta/backstage/contents/catalog/entities.yaml?ref=develop"
+
+      - name: Conferir
+        run: |
+          python "$RUNNER_TEMP/base/.github/scripts/conferir_catalogo.py" pr/pedidos \
+            --base "$RUNNER_TEMP/base/pedidos" \
+            --entidades "$RUNNER_TEMP/entidades.yaml"
