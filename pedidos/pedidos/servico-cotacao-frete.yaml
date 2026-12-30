@@ -30,3 +30,4 @@ spec:
   replicas:
     minimo: 2
     maximo: 4
+# Teste descartável da chave nova.
