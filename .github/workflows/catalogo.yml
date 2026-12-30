@@ -59,18 +59,34 @@ jobs:
       - name: Times e sistemas do catálogo
         env:
           TOKEN: ${{ secrets.CATALOGO_TOKEN }}
-        # Lê da develop, a mesma branch que o portal no cluster lê
-        # (homelab-gitops, backstage/app-config.lab.yaml): quem entra num
-        # time vale para o portal e para este check ao mesmo tempo.
+        # O plataforma-dados guarda uma cópia reduzida da develop do backstage, a
+        # branch que o portal no cluster lê, renovada a cada hora. Tirou alguém
+        # de um time? Rode lá o workflow Atualizar os dados: até isso, a pessoa
+        # ainda vale neste check.
         run: |
           if [ -z "$TOKEN" ]; then
             echo "::error::Falta o secret CATALOGO_TOKEN, que lê o catálogo do portal. PR de fork não o recebe."
             exit 1
           fi
-          curl -fsSL -o "$RUNNER_TEMP/entidades.yaml" \
-            -H "Authorization: Bearer $TOKEN" \
-            -H "Accept: application/vnd.github.raw" \
-            "https://api.github.com/repos/FWesleycosta/backstage/contents/catalog/entities.yaml?ref=develop"
+          le() {
+            curl -sSL --max-time 60 -o "$RUNNER_TEMP/entidades.yaml" -w '%{http_code}' \
+              -H "Authorization: Bearer $TOKEN" \
+              -H "Accept: application/vnd.github.raw" \
+              "https://api.github.com/repos/FWesleycosta/$1"
+          }
+          origem=plataforma-dados
+          codigo=$(le "plataforma-dados/contents/dados/catalogo/entities.yaml?ref=main") || codigo=000
+          # Só o 404 leva ao caminho antigo: é a resposta a um token que não
+          # enxerga o repositório. Outro erro reprova o check.
+          if [ "$codigo" = 404 ]; then
+            origem="backstage (caminho antigo)"
+            codigo=$(le "backstage/contents/catalog/entities.yaml?ref=develop") || codigo=000
+          fi
+          if [ "$codigo" != 200 ]; then
+            echo "::error::Não consegui ler o catálogo no $origem (HTTP $codigo). Confira o CATALOGO_TOKEN ou rode o check de novo."
+            exit 1
+          fi
+          echo "Catálogo lido do $origem."
 
       - name: Conferir
         run: |
